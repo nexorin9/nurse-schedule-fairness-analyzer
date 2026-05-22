@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>护理排班公平性分析报告</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f7fa;
+            color: #333;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+            padding: 40px;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        .summary-cards {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .summary-card {
+            flex: 1;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+        .summary-card.green { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); }
+        .summary-card.orange { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .summary-card .value { font-size: 32px; font-weight: bold; }
+        .summary-card .label { font-size: 13px; opacity: 0.9; margin-top: 5px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 30px;
+        }
+        th {
+            background: #34495e;
+            color: #fff;
+            padding: 12px 15px;
+            text-align: left;
+            font-weight: 500;
+        }
+        td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #ecf0f1;
+        }
+        tr:hover { background: #f8f9fa; }
+        .score { font-weight: bold; }
+        .score.low { color: #e74c3c; }
+        .score.medium { color: #f39c12; }
+        .score.high { color: #27ae60; }
+
+        .issue-section {
+            margin-top: 25px;
+        }
+        .issue-section h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #3498db;
+        }
+        .issue-item {
+            background: #f8f9fa;
+            border-left: 4px solid #3498db;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            border-radius: 0 4px 4px 0;
+        }
+        .issue-item.critical { border-left-color: #e74c3c; }
+        .issue-item.warning { border-left-color: #f39c12; }
+        .nurse-name { font-weight: bold; color: #2980b9; }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .badge-critical { background: #ffeaa7; color: #d63031; }
+        .badge-warning { background: #fab1a0; color: #e17055; }
+        .badge-info { background: #74b9ff; color: #0984e3; }
+
+        @media print {
+            body { background: #fff; padding: 0; }
+            .container { box-shadow: none; padding: 20px; }
+            .summary-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            th { background: #34495e !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .issue-item { break-inside: avoid; }
+            @page { margin: 15mm; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>护理排班公平性分析报告</h1>
+    <p class="subtitle">生成时间：{{ generate_time }}</p>
+
+    <div class="summary-cards">
+        <div class="summary-card">
+            <div class="value">{{ total_wards }}</div>
+            <div class="label">分析科室数</div>
+        </div>
+        <div class="summary-card green">
+            <div class="value">{{ avg_score }}</div>
+            <div class="label">平均公平性评分</div>
+        </div>
+        <div class="summary-card orange">
+            <div class="value">{{ problem_wards }}</div>
+            <div class="label">问题科室数</div>
+        </div>
+    </div>
+
+    <h3 style="margin-bottom:15px;color:#2c3e50;">科室公平性评分排名</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>科室</th>
+                <th>公平性评分</th>
+                <th>评分等级</th>
+                <th>连班问题</th>
+                <th>夜班连续问题</th>
+                <th>休息不均问题</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ward in ward_stats %}
+        <tr>
+            <td>{{ ward.ward_name }}</td>
+            <td class="score {{ 'low' if ward.fairness_score < 60 else 'medium' if ward.fairness_score < 80 else 'high' }}">
+                {{ "%.1f"|format(ward.fairness_score) }}
+            </td>
+            <td>
+                {% if ward.fairness_score < 60 %}
+                <span class="badge badge-critical">严重</span>
+                {% elif ward.fairness_score < 80 %}
+                <span class="badge badge-warning">中等</span>
+                {% else %}
+                <span class="badge badge-info">良好</span>
+                {% endif %}
+            </td>
+            <td>{{ ward.consecutive_shift_issues|length }}</td>
+            <td>{{ ward.night_shift_issues|length }}</td>
+            <td>{{ ward.rest_day_variance|length }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="issue-section">
+        <h3>问题详情</h3>
+        {% for ward in ward_stats %}
+            {% if ward.consecutive_shift_issues or ward.night_shift_issues or ward.rest_day_variance %}
+            <div style="margin-bottom:20px;">
+                <h4 style="color:#34495e;margin-bottom:10px;">{{ ward.ward_name }}</h4>
+                {% for issue in ward.consecutive_shift_issues %}
+                <div class="issue-item {{ 'critical' if issue.consecutive_days >= 7 else 'warning' }}">
+                    <span class="nurse-name">{{ issue.nurse }}</span>
+                    连续 {{ issue.consecutive_days }} 天 {{ issue.shift_type.value }}班
+                    ({{ issue.start_date }} ~ {{ issue.end_date }})
+                </div>
+                {% endfor %}
+                {% for issue in ward.night_shift_issues %}
+                <div class="issue-item {{ 'critical' if issue.consecutive_nights >= 5 else 'warning' }}">
+                    <span class="nurse-name">{{ issue.nurse }}</span>
+                    连续 {{ issue.consecutive_nights }} 晚夜班
+                    ({{ issue.start_date }} ~ {{ issue.end_date }})
+                </div>
+                {% endfor %}
+                {% for nurse, issue in ward.rest_day_variance.items() %}
+                <div class="issue-item warning">
+                    <span class="nurse-name">{{ nurse }}</span>
+                    休息天数 {{ issue.rest_days }} 天，方差 {{ "%.2f"|format(issue.variance) }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+</div>
+</body>
+</html>
